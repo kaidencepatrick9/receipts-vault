@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>RECEIPTS // Encrypted Timeline Vault</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0d0d11;
+      --surface-2: #16161d;
+      --border: #262633;
+      --pink: #FF1493;
+      --pink-dim: rgba(255, 20, 147, 0.15);
+      --purple: #8A2BE2;
+      --text: #f4f4f6;
+      --muted: #8e8e9e;
+      --danger: #ff3b5c;
+      --success: #00e676;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.45;
+      padding-bottom: 90px;
+    }
+
+    /* LOCK SCREEN */
+    #lockScreen {
+      position: fixed; inset: 0; background: var(--bg); z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+    }
+    .orb {
+      width: 74px; height: 74px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, var(--pink), var(--purple));
+      box-shadow: 0 0 30px rgba(255, 20, 147, 0.5);
+      margin-bottom: 20px;
+      animation: pulse 3s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 25px rgba(255, 20, 147, 0.45); }
+      50% { transform: scale(1.06); box-shadow: 0 0 42px rgba(138, 43, 226, 0.7); }
+    }
+    .pin-input {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      font-size: 24px; letter-spacing: 8px; text-align: center; padding: 14px;
+      border-radius: 12px; width: 220px; margin: 16px 0; outline: none;
+    }
+    .pin-input:focus { border-color: var(--pink); }
+
+    /* HEADER */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(0,0,0,0.88); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .brand { font-weight: 800; letter-spacing: 1px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700;
+      background: var(--pink-dim); color: var(--pink); border: 1px solid var(--pink);
+    }
+    .badge.pro { background: rgba(0, 230, 118, 0.15); color: var(--success); border-color: var(--success); }
+
+    /* CONTAINERS & CARDS */
+    .container { max-width: 680px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; margin-bottom: 14px;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    input[type="text"], input[type="datetime-local"], select, textarea {
+      width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px; padding: 11px 12px; font-size: 15px;
+      margin-bottom: 12px; outline: none; font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--pink); }
+    textarea { min-height: 92px; resize: vertical; }
+
+    /* BUTTONS */
+    .btn {
+      background: var(--pink); color: #fff; border: none; border-radius: 10px;
+      padding: 12px 16px; font-weight: 700; font-size: 14px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    .btn-danger { background: rgba(255, 59, 92, 0.15); border: 1px solid var(--danger); color: var(--danger); }
+    .btn-sm { padding: 7px 11px; font-size: 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1; }
+
+    /* TIMELINE ITEMS */
+    .entry {
+      border-left: 3px solid var(--pink); padding-left: 14px; position: relative;
+    }
+    .entry-meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .entry-tag { color: var(--pink); font-weight: 700; text-transform: uppercase; }
+    .entry-title { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+    .entry-body { font-size: 14px; color: #dcdce2; white-space: pre-wrap; margin-bottom: 10px; }
+    .entry-img { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
+    audio { width: 100%; height: 36px; margin-top: 8px; }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: var(--surface); border: 1px solid var(--pink); border-radius: 16px;
+      padding: 20px; max-width: 440px; width: 100%;
+    }
+
+    /* PRINT / LEGAL PDF EXPORT MODE */
+    @media print {
+      body { background: #fff !important; color: #000 !important; padding: 0; }
+      header, #composerCard, #filterBar, .no-print, .btn { display: none !important; }
+      .card { border: 1px solid #ccc !important; background: #fff !important; break-inside: avoid; }
+      .entry { border-left: 3px solid #000 !important; }
+      .entry-body, .entry-title { color: #000 !important; }
+      .entry-meta, .entry-tag { color: #444 !important; }
+      #printHeader { display: block !important; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
+    }
+    #printHeader { display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- PIN LOCK / SETUP SCREEN -->
+  <div id="lockScreen">
+    <div class="orb"></div>
+    <h2 id="lockTitle" style="margin:0;">RECEIPTS VAULT</h2>
+    <p id="lockSubtitle" style="color:var(--muted); font-size:14px; max-width:300px; margin:8px 0 0;">
+      Enter your PIN to decrypt local evidence storage.
+    </p>
+    <input type="password" id="pinInput" class="pin-input" inputmode="numeric" maxlength="8" placeholder="••••" />
+    <button class="btn" id="unlockBtn" style="width:220px;">Unlock Vault</button>
+    <p id="lockError" style="color:var(--danger); font-size:13px; margin-top:10px;"></p>
+  </div>
+
+  <!-- TOP BAR -->
+  <header>
+    <div class="brand">
+      <span>RECEIPTS</span>
+      <span id="planBadge" class="badge">FREE (0/10)</span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-secondary btn-sm" onclick="openUpgradeModal()">Export / Pro</button>
+      <button class="btn btn-secondary btn-sm" onclick="lockVault()">Lock</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- PRINT-ONLY LEGAL HEADER -->
+    <div id="printHeader">
+      <h1 style="margin:0; font-size:20px;">CHRONOLOGICAL INCIDENT & EVIDENCE LOG</h1>
+      <p id="printMeta" style="margin:4px 0 0; font-size:12px;"></p>
+    </div>
+
+    <!-- NEW ENTRY COMPOSER -->
+    <div class="card" id="composerCard">
+      <div class="row">
+        <div>
+          <label>Category</label>
+          <select id="entryCategory">
+            <option value="Incident">Incident / Conflict</option>
+            <option value="Communication">Text / Call Log</option>
+            <option value="Financial">Receipt / Payment</option>
+            <option value="Property">Damage / Condition</option>
+            <option value="Witness">Witness / Alibi Note</option>
+          </select>
+        </div>
+        <div>
+          <label>Date & Time</label>
+          <input type="datetime-local" id="entryDate" />
+        </div>
+      </div>
+
+      <label>Headline / Summary</label>
+      <input type="text" id="entryTitle" placeholder="e.g., Refused scheduled pickup / Landlord entered without notice" />
+
+      <label>Factual Details (Stick to who, what, when, where)</label>
+      <textarea id="entryBody" placeholder="Write exact quotes, behaviors, or details while fresh..."></textarea>
+
+      <div class="row" style="margin-bottom:12px;">
+        <div>
+          <label>Attach Screenshot / Photo</label>
+          <input type="file" id="entryImage" accept="image/*" style="font-size:12px; padding:8px;" />
+        </div>
+        <div>
+          <label>Voice Memo</label>
+          <button type="button" class="btn btn-secondary" id="recordBtn" style="width:100%;">🎙️ Record Audio</button>
+        </div>
+      </div>
+      <div id="audioPreviewWrap" style="display:none; margin-bottom:12px;">
+        <audio id="audioPreview" controls></audio>
+        <button type="button" class="btn btn-danger btn-sm" onclick="clearAudio()" style="margin-top:4px;">Remove Audio</button>
+      </div>
+
+      <button class="btn" id="saveEntryBtn" style="width:100%;">🔒 Encrypt & Log Entry</button>
+    </div>
+
+    <!-- SEARCH & FILTER BAR -->
+    <div class="row" id="filterBar" style="margin-bottom:14px;">
+      <input type="text" id="searchInput" placeholder="Search logs..." style="margin-bottom:0;" oninput="renderTimeline()" />
+      <select id="filterCategory" style="margin-bottom:0; max-width:150px;" onchange="renderTimeline()">
+        <option value="ALL">All Types</option>
+        <option value="Incident">Incident</option>
+        <option value="Communication">Text / Call</option>
+        <option value="Financial">Receipt</option>
+        <option value="Property">Property</option>
+        <option value="Witness">Witness</option>
+      </select>
+    </div>
+
+    <!-- TIMELINE FEED -->
+    <div id="timelineList"></div>
+  </div>
+
+  <!-- PRO UPGRADE & LEGAL EXPORT MODAL -->
+  <div class="modal-backdrop" id="upgradeModal">
+    <div class="modal">
+      <h3 style="margin-top:0; color:var(--pink);">Court-Ready Export & Pro Vault</h3>
+      <p style="font-size:14px; color:#ccc;">
+        Free vaults store up to <strong>10 encrypted entries</strong>. Upgrade once ($14.99 lifetime) to unlock:
+      </p>
+      <ul style="font-size:13px; color:#ccc; padding-left:18px; margin-bottom:16px;">
+        <li>Unlimited encrypted logs, photos & voice memos</li>
+        <li>1-Click Print / Save as Court-Ready PDF Packet</li>
+        <li>Encrypted JSON Backup & Restore</li>
+      </ul>
+
+      <div id="proActions" style="display:none; margin-bottom:14px;">
+        <button class="btn" style="width:100%; margin-bottom:8px;" onclick="exportLegalPDF()">📄 Generate Court-Ready PDF</button>
+        <button class="btn btn-secondary" style="width:100%;" onclick="exportEncryptedBackup()">💾 Download Encrypted Backup (.json)</button>
+      </div>
+
+      <div id="licenseBox">
+        <label>Have a License Key?</label>
+        <div class="row">
+          <input type="text" id="licenseKeyInput" placeholder="PRO-XXXX-XXXX" style="margin-bottom:0;" />
+          <button class="btn" onclick="activateLicense()">Activate</button>
+        </div>
+        <p style="font-size:12px; color:var(--muted); margin-top:8px;">
+          Need a key? <a href="https://gumroad.com" target="_blank" style="color:var(--pink);">Get Lifetime Pro ($14.99) →</a>
+        </p>
+      </div>
+
+      <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:12px;" onclick="closeUpgradeModal()">Close</button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================
+       1. CRYPTOGRAPHY ENGINE (PBKDF2 + AES-GCM 256-bit)
+       ========================================================= */
+    let cryptoKey = null;
+    const FREE_LIMIT = 10;
+    const DB_NAME = 'ReceiptsVaultDB';
+    const STORE_NAME = 'entries';
+
+    async function deriveKey(pin, saltUint8) {
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltUint8, iterations: 120000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptPayload(obj) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(JSON.stringify(obj));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, encoded);
+      return { iv: Array.from(iv), data: Array.from(new Uint8Array(cipher)) };
+    }
+
+    async function decryptPayload(record) {
+      const iv = new Uint8Array(record.iv);
+      const data = new Uint8Array(record.data);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, data);
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+
+    /* =========================================================
+       2. INDEXEDDB LOCAL STORAGE
+       ========================================================= */
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function getAllEncrypted() {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+      });
+    }
+
+    async function putEncrypted(record) {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(record);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    async function deleteEncrypted(id) {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    /* =========================================================
+       3. LOCK / UNLOCK & INITIALIZATION
+       ========================================================= */
+    let decryptedEntries = [];
+
+    function initLockScreen() {
+      const hasVault = !!localStorage.getItem('vault_salt');
+      document.getElementById('lockTitle').textContent = hasVault ? 'UNLOCK RECEIPTS' : 'CREATE VAULT PIN';
+      document.getElementById('lockSubtitle').textContent = hasVault
+        ? 'Enter your PIN to decrypt your local timeline.'
+        : 'Set a 4–8 digit PIN. This encrypts all evidence locally on your device. Do not forget it.';
+    }
+
+    document.getElementById('unlockBtn').addEventListener('click', async () => {
+      const pin = document.getElementById('pinInput').value.trim();
+      const errEl = document.getElementById('lockError');
+      errEl.textContent = '';
+
+      if (pin.length < 4) {
+        errEl.textContent = 'PIN must be at least 4 digits.';
+        return;
+      }
+
+      let saltHex = localStorage.getItem('vault_salt');
+      if (!saltHex) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        saltHex = Array.from(salt).map(b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('vault_salt', saltHex);
+        cryptoKey = await deriveKey(pin, salt);
+        const canary = await encryptPayload({ check: 'VALID' });
+        localStorage.setItem('vault_canary', JSON.stringify(canary));
+      } else {
+        const salt = new Uint8Array(saltHex.match(/.{1,2}/g).map(h => parseInt(h, 16)));
+        cryptoKey = await deriveKey(pin, salt);
+        try {
+          const canary = JSON.parse(localStorage.getItem('vault_canary'));
+          const res = await decryptPayload(canary);
+          if (res.check !== 'VALID') throw new Error();
+        } catch {
+          errEl.textContent = 'Wrong PIN. Decryption failed.';
+          cryptoKey = null;
+          return;
+        }
+      }
+
+      document.getElementById('pinInput').value = '';
+      document.getElementById('lockScreen').style.display = 'none';
+      setDefaultDateTime();
+      await loadAndDecryptAll();
+    });
+
+    function lockVault() {
+      cryptoKey = null;
+      decryptedEntries = [];
+      document.getElementById('timelineList').innerHTML = '';
+      document.getElementById('lockScreen').style.display = 'flex';
+    }
+
+    function setDefaultDateTime() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('entryDate').value = now.toISOString().slice(0, 16);
+    }
+
+    /* =========================================================
+       4. VOICE RECORDER & IMAGE HELPER
+       ========================================================= */
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let currentAudioBase64 = null;
+
+    document.getElementById('recordBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('recordBtn');
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaRecorder = new MediaRecorder(stream);
+          audioChunks = [];
+          mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+          mediaRecorder.onstop = () => {
+            const blob = new Blob(audioChunks, { type: 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              currentAudioBase64 = reader.result;
+              document.getElementById('audioPreview').src = currentAudioBase64;
+              document.getElementById('audioPreviewWrap').style.display = 'block';
+            };
+            reader.readAsDataURL(blob);
+            stream.getTracks().forEach(t => t.stop());
+          };
+          mediaRecorder.start();
+          btn.textContent = '⏹️ Stop Recording';
+          btn.style.borderColor = 'var(--danger)';
+        } catch {
+          alert('Microphone permission denied or unavailable.');
+        }
+      } else {
+        mediaRecorder.stop();
+        btn.textContent = '🎙️ Record Audio';
+        btn.style.borderColor = 'var(--border)';
+      }
+    });
+
+    function clearAudio() {
+      currentAudioBase64 = null;
+      document.getElementById('audioPreviewWrap').style.display = 'none';
+    }
+
+    function fileToCompressedDataURL(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 1200;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /* =========================================================
+       5. SAVE, RENDER & PRO MONETIZATION GATE
+       ========================================================= */
+    function isPro() {
+      return localStorage.getItem('vault_pro_unlocked') === 'true';
+    }
+
+    function updateBadge() {
+      const badge = document.getElementById('planBadge');
+      if (isPro()) {
+        badge.textContent = `PRO (${decryptedEntries.length})`;
+        badge.classList.add('pro');
+      } else {
+        badge.textContent = `FREE (${decryptedEntries.length}/${FREE_LIMIT})`;
+        badge.classList.remove('pro');
+      }
+    }
+
+    document.getElementById('saveEntryBtn').addEventListener('click', async () => {
+      if (!isPro() && decryptedEntries.length >= FREE_LIMIT) {
+        openUpgradeModal();
+        return;
+      }
+
+      const title = document.getElementById('entryTitle').value.trim();
+      const body = document.getElementById('entryBody').value.trim();
+      const category = document.getElementById('entryCategory').value;
+      const timestamp = document.getElementById('entryDate').value || new Date().toISOString();
+      const imgFile = document.getElementById('entryImage').files[0];
+
+      if (!title && !body && !imgFile && !currentAudioBase64) {
+        alert('Add a headline, note, photo, or voice memo first.');
+        return;
+      }
+
+      const imageData = imgFile ? await fileToCompressedDataURL(imgFile) : null;
+      const entryObj = {
+        id: 'rec_' + Date.now(),
+        createdAt: new Date().toISOString(),
+        timestamp,
+        category,
+        title: title || '(Untitled Entry)',
+        body,
+        imageData,
+        audioData: currentAudioBase64
+      };
+
+      const encrypted = await encryptPayload(entryObj);
+      await putEncrypted({ id: entryObj.id, ...encrypted });
+
+      // Reset form
+      document.getElementById('entryTitle').value = '';
+      document.getElementById('entryBody').value = '';
+      document.getElementById('entryImage').value = '';
+      clearAudio();
+      setDefaultDateTime();
+
+      await loadAndDecryptAll();
+    });
+
+    async function loadAndDecryptAll() {
+      const rawList = await getAllEncrypted();
+      const items = [];
+      for (const rec of rawList) {
+        try {
+          items.push(await decryptPayload(rec));
+        } catch (e) { console.error('Decrypt error', e); }
+      }
+      items.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      decryptedEntries = items;
+      updateBadge();
+      renderTimeline();
+    }
+
+    function renderTimeline() {
+      const listEl = document.getElementById('timelineList');
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const cat = document.getElementById('filterCategory').value;
+
+      const filtered = decryptedEntries.filter(item => {
+        const matchesCat = cat === 'ALL' || item.category === cat;
+        const matchesText = !q || item.title.toLowerCase().includes(q) || item.body.toLowerCase().includes(q);
+        return matchesCat && matchesText;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<p style="text-align:center; color:var(--muted); padding:24px;">No encrypted logs found.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(item => `
+        <div class="card">
+          <div class="entry">
+            <div class="entry-meta">
+              <span class="entry-tag">${escapeHTML(item.category)}</span>
+              <span>${new Date(item.timestamp).toLocaleString()}</span>
+            </div>
+            <div class="entry-title">${escapeHTML(item.title)}</div>
+            ${item.body ? `<div class="entry-body">${escapeHTML(item.body)}</div>` : ''}
+            ${item.imageData ? `<img class="entry-img" src="${item.imageData}" alt="Attached evidence" />` : ''}
+            ${item.audioData ? `<audio controls src="${item.audioData}"></audio>` : ''}
+            <div style="margin-top:10px; text-align:right;">
+              <button class="btn btn-danger btn-sm no-print" onclick="removeEntry('${item.id}')">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function removeEntry(id) {
+      if (!confirm('Permanently wipe this encrypted record?')) return;
+      await deleteEncrypted(id);
+      await loadAndDecryptAll();
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    /* =========================================================
+       6. MONETIZATION & COURT EXPORT HANDLERS
+       ========================================================= */
+    function openUpgradeModal() {
+      document.getElementById('upgradeModal').style.display = 'flex';
+      document.getElementById('proActions').style.display = isPro() ? 'block' : 'none';
+      document.getElementById('licenseBox').style.display = isPro() ? 'none' : 'block';
+    }
+
+    function closeUpgradeModal() {
+      document.getElementById('upgradeModal').style.display = 'none';
+    }
+
+    function activateLicense() {
+      const key = document.getElementById('licenseKeyInput').value.trim().toUpperCase();
+      // Replace this check with a fetch() to Gumroad's /v2/licenses/verify endpoint in production
+      if (key === 'PRO-VAULT-2026' || (key.startsWith('PRO-') && key.length >= 12)) {
+        localStorage.setItem('vault_pro_unlocked', 'true');
+        updateBadge();
+        openUpgradeModal();
+        alert('Pro Vault Unlocked! Unlimited logs & Court PDF exports enabled.');
+      } else {
+        alert('Invalid license key.');
+      }
+    }
+
+    function exportLegalPDF() {
+      closeUpgradeModal();
+      document.getElementById('printMeta').textContent =
+        `Generated: ${new Date().toLocaleString()} | Total Verified Records: ${decryptedEntries.length}`;
+      setTimeout(() => window.print(), 200);
+    }
+
+    async function exportEncryptedBackup() {
+      const raw = await getAllEncrypted();
+      const blob = new Blob([JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        salt: localStorage.getItem('vault_salt'),
+        canary: localStorage.getItem('vault_canary'),
+        records: raw
+      })], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `receipts-encrypted-backup-${Date.now()}.json`;
+      a.click();
+    }
+
+    initLockScreen();
+  </script>
+</body>
+</html>
