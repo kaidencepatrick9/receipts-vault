@@ -153,7 +153,7 @@
       <span id="planBadge" class="badge">FREE (0/10)</span>
     </div>
     <div style="display:flex; gap:8px;">
-      <button class="btn btn-secondary btn-sm" onclick="openUpgradeModal()">Export / Pro</button>
+      <button class="btn btn-secondary btn-sm" onclick="openUpgradeModal()">Export</button>
       <button class="btn btn-secondary btn-sm" onclick="lockVault()">Lock</button>
     </div>
   </header>
@@ -240,7 +240,9 @@
 
       <div id="proActions" style="display:none; margin-bottom:14px;">
         <button class="btn" style="width:100%; margin-bottom:8px;" onclick="exportLegalPDF()">📄 Generate Court-Ready PDF</button>
-        <button class="btn btn-secondary" style="width:100%;" onclick="exportEncryptedBackup()">💾 Download Encrypted Backup (.json)</button>
+        <button class="btn btn-secondary" style="width:100%; margin-bottom:8px;" onclick="exportEncryptedBackup()">💾 Download Encrypted Backup (.json)</button>
+        <button class="btn btn-secondary" style="width:100%;" onclick="document.getElementById('restoreFileInput').click()">♻️ Restore Encrypted Backup (.json)</button>
+        <input type="file" id="restoreFileInput" accept=".json,application/json" style="display:none;" onchange="importEncryptedBackup(this.files[0]); this.value='';" />
       </div>
 
       <div id="licenseBox">
@@ -286,10 +288,10 @@
       return { iv: Array.from(iv), data: Array.from(new Uint8Array(cipher)) };
     }
 
-    async function decryptPayload(record) {
+    async function decryptPayload(record, keyOverride) {
       const iv = new Uint8Array(record.iv);
       const data = new Uint8Array(record.data);
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, data);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, keyOverride || cryptoKey, data);
       return JSON.parse(new TextDecoder().decode(plain));
     }
 
@@ -464,7 +466,7 @@
        5. SAVE, RENDER & PRO MONETIZATION GATE
        ========================================================= */
     function isPro() {
-      return localStorage.getItem('vault_pro_unlocked') === 'true';
+      return true; // Kaykay personal build, everything unlocked
     }
 
     function updateBadge() {
@@ -624,6 +626,65 @@
       a.href = URL.createObjectURL(blob);
       a.download = `receipts-encrypted-backup-${Date.now()}.json`;
       a.click();
+    }
+
+    async function importEncryptedBackup(file) {
+      if (!file) return;
+      let backup;
+      try {
+        backup = JSON.parse(await file.text());
+      } catch {
+        alert('That file is not a readable RECEIPTS backup.');
+        return;
+      }
+      if (!backup || typeof backup.salt !== 'string' || typeof backup.canary !== 'string' || !Array.isArray(backup.records)) {
+        alert('That file is missing its salt, canary, or records. Nothing was changed.');
+        return;
+      }
+      const pin = prompt('Enter the PIN this backup was made with:');
+      if (!pin) return;
+
+      // Verify the backup PIN and test-decrypt every record BEFORE writing anything.
+      let backupKey;
+      try {
+        const salt = new Uint8Array(backup.salt.match(/.{1,2}/g).map(h => parseInt(h, 16)));
+        backupKey = await deriveKey(pin, salt);
+        const canary = await decryptPayload(JSON.parse(backup.canary), backupKey);
+        if (canary.check !== 'VALID') throw new Error('bad canary');
+        for (const rec of backup.records) {
+          if (!rec || typeof rec.id !== 'string' || !Array.isArray(rec.iv) || !Array.isArray(rec.data)) throw new Error('bad record');
+          await decryptPayload(rec, backupKey);
+        }
+      } catch {
+        alert('Wrong PIN for that backup, or the file is damaged. Nothing was changed.');
+        return;
+      }
+
+      const existing = await getAllEncrypted();
+      const sameVault = localStorage.getItem('vault_salt') === backup.salt;
+      if (!sameVault && existing.length > 0) {
+        // Records from a different vault are encrypted under a different key.
+        // Merging them here would make them unreadable, so refuse instead.
+        alert('This backup is from a different vault and this vault already has entries. Restore it into an empty vault instead. Nothing was changed.');
+        return;
+      }
+      if (!confirm(`Restore ${backup.records.length} encrypted record(s)? Duplicates already in this vault are skipped.`)) return;
+
+      if (!sameVault) {
+        localStorage.setItem('vault_salt', backup.salt);
+        localStorage.setItem('vault_canary', backup.canary);
+        cryptoKey = backupKey;
+      }
+      const knownIds = new Set(existing.map(r => r.id));
+      let added = 0;
+      for (const rec of backup.records) {
+        if (knownIds.has(rec.id)) continue;
+        await putEncrypted(rec);
+        added++;
+      }
+      closeUpgradeModal();
+      await loadAndDecryptAll();
+      alert(`Restore done. ${added} new record(s) added, ${backup.records.length - added} duplicate(s) skipped.`);
     }
 
     initLockScreen();

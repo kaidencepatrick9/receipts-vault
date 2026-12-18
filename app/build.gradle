@@ -11,8 +11,8 @@ android {
         applicationId = "com.kaykay.receiptsvault"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     // Fixed debug keystore checked into the repo (base64), so every GitHub
